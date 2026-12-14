@@ -7,9 +7,12 @@ import '../finance/quick_add_sheet.dart';
 import '../home/home_screen.dart';
 import '../more/more_screen.dart';
 import '../savings/savings_screen.dart';
+import '../shopping/shopping_screen.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({super.key, required this.shoppingKey});
+
+  final String shoppingKey;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -25,22 +28,28 @@ class _AppShellState extends State<AppShell> {
       const ExpensesScreen(),
       const CardScreen(),
       const SavingsScreen(),
+      ShoppingScreen(
+        key: ValueKey(widget.shoppingKey),
+        storageKey: widget.shoppingKey,
+      ),
       const MoreScreen(),
     ];
 
     return Scaffold(
       body: IndexedStack(index: _index, children: screens),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Cargar movimiento',
-        onPressed: () => showQuickAddSheet(context),
-        backgroundColor: AppColors.charcoal,
-        foregroundColor: Colors.white,
-        elevation: 3,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: const Icon(Icons.add_rounded, size: 28),
-      ),
+      floatingActionButton: _index == 4
+          ? null
+          : FloatingActionButton(
+              tooltip: 'Cargar movimiento',
+              onPressed: () => showQuickAddSheet(context),
+              backgroundColor: AppColors.charcoal,
+              foregroundColor: Colors.white,
+              elevation: 3,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Icon(Icons.add_rounded, size: 28),
+            ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(
@@ -49,7 +58,10 @@ class _AppShellState extends State<AppShell> {
         ),
         child: NavigationBar(
           selectedIndex: _index,
-          onDestinationSelected: (value) => setState(() => _index = value),
+          onDestinationSelected: (value) {
+            FocusScope.of(context).unfocus();
+            setState(() => _index = value);
+          },
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
@@ -70,6 +82,11 @@ class _AppShellState extends State<AppShell> {
               icon: Icon(Icons.savings_outlined),
               selectedIcon: Icon(Icons.savings_rounded),
               label: 'Ahorros',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.shopping_cart_outlined),
+              selectedIcon: Icon(Icons.shopping_cart_rounded),
+              label: 'Lista',
             ),
             NavigationDestination(
               icon: Icon(Icons.more_horiz_outlined),

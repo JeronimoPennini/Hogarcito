@@ -76,7 +76,7 @@ class _RootGate extends ConsumerWidget {
         if (value == null || !value.hasHousehold) {
           return const HouseholdSetupScreen();
         }
-        return const AppShell();
+        return AppShell(shoppingKey: 'shopping.${value.householdId}.${value.id}');
       },
     );
   }
