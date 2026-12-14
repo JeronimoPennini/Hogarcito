@@ -10,6 +10,7 @@ import '../../core/widgets/ui.dart';
 import '../../data/models/finance.dart';
 import '../auth/auth_providers.dart';
 import '../finance/finance_providers.dart';
+import '../finance/quick_add_sheet.dart';
 import '../projection/projection_card.dart';
 import '../projection/projection_providers.dart';
 
@@ -36,9 +37,11 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 96),
         children: [
-          const ScreenHeader(
-            title: 'Gastos',
-            subtitle: 'Todo lo que sale del hogar',
+          ScreenHeader(
+            title: _tab == 1 ? 'Ingresos' : 'Gastos',
+            subtitle: _tab == 1
+                ? 'Todo lo que entra al hogar'
+                : 'Todo lo que sale del hogar',
           ),
           const SizedBox(height: 16),
           Row(
@@ -53,11 +56,14 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
           const SizedBox(height: 16),
           PillTabs(
             selected: _tab,
-            labels: const ['Del mes', 'Proyección'],
+            labels: const ['Gastos', 'Ingresos', 'Proyección'],
             onChanged: (value) => setState(() => _tab = value),
           ),
           const SizedBox(height: 20),
-          if (_tab == 0) const _MonthBody() else _Projection(month: month),
+          if (_tab != 2)
+            _MonthBody(showIncomes: _tab == 1)
+          else
+            _Projection(month: month),
         ],
       ),
     );
@@ -65,7 +71,8 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
 }
 
 class _MonthBody extends ConsumerWidget {
-  const _MonthBody();
+  const _MonthBody({required this.showIncomes});
+  final bool showIncomes;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,12 +80,55 @@ class _MonthBody extends ConsumerWidget {
 
     return data.when(
       loading: () => const _LoadingCard(),
-      error: (_, _) => _ErrorCard(
-        onRetry: () => ref.invalidate(monthDataProvider),
-      ),
+      error: (_, _) =>
+          _ErrorCard(onRetry: () => ref.invalidate(monthDataProvider)),
       data: (month) {
         final members = ref.watch(membersProvider).asData?.value ?? const [];
         final names = {for (final m in members) m.id: m.displayName};
+        if (showIncomes) {
+          final incomes = month.incomes.where((i) => !i.isCarryover).toList()
+            ..sort((a, b) => b.shownDate.compareTo(a.shownDate));
+          return SoftCard(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              children: [
+                if (incomes.isEmpty)
+                  const Text('Todavía no hay ingresos')
+                else
+                  const MiniLabel('Tocá un ingreso para editarlo o eliminarlo'),
+                for (final income in incomes) ...[
+                  const Divider(color: AppColors.hairline),
+                  InkWell(
+                    onTap: () => showQuickAddSheet(context, income: income),
+                    child: MovementTile(
+                      icon: categoryIcon(
+                        month.categoryOf(income.categoryId)?.icon,
+                      ),
+                      color: AppColors.verdigris,
+                      title:
+                          month.categoryOf(income.categoryId)?.name ??
+                          'Ingreso',
+                      subtitle: [
+                        Formats.date(income.shownDate),
+                        if (income.detail?.isNotEmpty == true) income.detail!,
+                        if (names[income.receivedBy] != null)
+                          'cobró ${names[income.receivedBy]}',
+                      ].join(' · '),
+                      value: Formats.money(income.amount, income.currency),
+                      isIncome: true,
+                      pending: income.isPending,
+                    ),
+                  ),
+                ],
+                TextButton(
+                  onPressed: () =>
+                      showQuickAddSheet(context, startIncome: true),
+                  child: const Text('Agregar ingreso'),
+                ),
+              ],
+            ),
+          );
+        }
         final expenses = month.recentExpenses;
 
         return Column(
@@ -176,9 +226,8 @@ class _DismissibleExpense extends ConsumerWidget {
       },
       onDismissed: (_) {
         ref.read(movementActionsProvider).deleteExpense(expense.id);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gasto eliminado')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Gasto eliminado')));
       },
       child: MovementTile(
         icon: categoryIcon(category?.icon),
@@ -258,10 +307,7 @@ class _SummaryCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               '${Formats.usd(data.expensesUsd)} en dólares, sin convertir',
-              style: const TextStyle(
-                fontSize: 11.5,
-                color: AppColors.muted,
-              ),
+              style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
             ),
           ],
         ],
@@ -378,9 +424,8 @@ class _Projection extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             OutlinedButton(
-              onPressed: () => ref.invalidate(
-                projectionProvider(Formats.periodKey(month)),
-              ),
+              onPressed: () =>
+                  ref.invalidate(projectionProvider(Formats.periodKey(month))),
               child: const Text('Reintentar'),
             ),
           ],
@@ -400,7 +445,9 @@ class _Projection extends ConsumerWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: MiniLabel('Proyección ${Formats.month(data.month)}'),
+                        child: MiniLabel(
+                          'Proyección ${Formats.month(data.month)}',
+                        ),
                       ),
                       TextButton.icon(
                         onPressed: () => showIncomeSheet(context, data),
@@ -553,7 +600,8 @@ class _Projection extends ConsumerWidget {
                 child: Column(
                   children: [
                     for (var i = 0; i < data.fixedLines.length; i++) ...[
-                      if (i > 0) const Divider(height: 1, indent: 20, endIndent: 20),
+                      if (i > 0)
+                        const Divider(height: 1, indent: 20, endIndent: 20),
                       Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 20,
@@ -595,7 +643,8 @@ class _Projection extends ConsumerWidget {
                 child: Column(
                   children: [
                     for (var i = 0; i < data.variableLines.length; i++) ...[
-                      if (i > 0) const Divider(height: 1, indent: 20, endIndent: 20),
+                      if (i > 0)
+                        const Divider(height: 1, indent: 20, endIndent: 20),
                       Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 20,
@@ -712,10 +761,7 @@ class _ProjectionRow extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             value,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           ),
         ],
       ),

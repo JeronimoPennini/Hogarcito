@@ -19,8 +19,9 @@ class SelectedMonth extends Notifier<DateTime> {
   }
 }
 
-final selectedMonthProvider =
-    NotifierProvider<SelectedMonth, DateTime>(SelectedMonth.new);
+final selectedMonthProvider = NotifierProvider<SelectedMonth, DateTime>(
+  SelectedMonth.new,
+);
 
 final categoriesProvider = FutureProvider<List<Category>>((ref) async {
   ref.watch(authStateProvider);
@@ -68,7 +69,8 @@ class MovementActions {
     _refresh();
   }
 
-  Future<void> addIncome({
+  Future<void> saveIncome({
+    String? id,
     required DateTime period,
     required String categoryId,
     required double amount,
@@ -77,7 +79,8 @@ class MovementActions {
     String? detail,
     String? receivedBy,
   }) async {
-    await _repo.addIncome(
+    await _repo.saveIncome(
+      id: id,
       period: period,
       categoryId: categoryId,
       amount: amount,

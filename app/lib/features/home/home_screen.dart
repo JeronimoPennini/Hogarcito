@@ -11,6 +11,7 @@ import '../../data/models/finance.dart';
 import '../auth/auth_providers.dart';
 import '../debts/debts_providers.dart';
 import '../finance/finance_providers.dart';
+import '../finance/quick_add_sheet.dart';
 import '../projection/projection_card.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -83,10 +84,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                     Text(
                       'Finanzas compartidas',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.muted,
-                      ),
+                      style: TextStyle(fontSize: 11.5, color: AppColors.muted),
                     ),
                   ],
                 ),
@@ -161,10 +159,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             'En qué gastamos',
             trailing: TextButton(
               onPressed: widget.onSeeExpenses,
-              child: const Text(
-                'Ver todo',
-                style: TextStyle(fontSize: 12.5),
-              ),
+              child: const Text('Ver todo', style: TextStyle(fontSize: 12.5)),
             ),
           ),
           _CategoryBreakdown(data: data),
@@ -282,8 +277,8 @@ class _BalanceCard extends StatelessWidget {
                         loading
                             ? 'Cargando…'
                             : hasMovements
-                                ? (balance >= 0 ? 'Van bien' : 'A revisar')
-                                : 'Sin movimientos',
+                            ? (balance >= 0 ? 'Van bien' : 'A revisar')
+                            : 'Sin movimientos',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 10.5,
@@ -391,13 +386,42 @@ class _CategoryBreakdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final slices = _slices();
+    final all = _slices();
+    final slices = all.where((s) => s.value > 0).toList();
+    void showTotals() {
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (_) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                title: const Text('Gastos por categoría'),
+                subtitle: Text(Formats.month(data!.month)),
+                trailing: Text(Formats.ars(data!.expensesArs)),
+              ),
+              for (final slice in all)
+                ListTile(
+                  leading: Icon(Icons.circle, color: slice.color, size: 12),
+                  title: Text(slice.label),
+                  trailing: Text(Formats.ars(slice.value)),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (slices.isEmpty) {
       return SoftCard(
         padding: const EdgeInsets.all(18),
         child: Row(
           children: [
-            const _Donut(slices: [], total: 0),
+            InkWell(
+              onTap: all.isEmpty ? null : showTotals,
+              child: const _Donut(slices: [], total: 0),
+            ),
             const SizedBox(width: 18),
             Expanded(
               child: Column(
@@ -405,10 +429,7 @@ class _CategoryBreakdown extends StatelessWidget {
                 children: [
                   const Text(
                     'Todavía no hay gastos',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 5),
                   Text(
@@ -435,7 +456,10 @@ class _CategoryBreakdown extends StatelessWidget {
         children: [
           Row(
             children: [
-              _Donut(slices: slices, total: total),
+              InkWell(
+                onTap: showTotals,
+                child: _Donut(slices: slices, total: total),
+              ),
               const SizedBox(width: 18),
               Expanded(
                 child: Column(
@@ -491,28 +515,22 @@ class _CategoryBreakdown extends StatelessWidget {
     final month = data;
     if (month == null) return const [];
 
-    final totals = <String, ({String label, double value, Color color})>{};
+    final totals = <String, double>{
+      for (final category in month.categories)
+        if (category.kind == 'expense') category.id: 0,
+    };
     for (final expense in month.expenses.where((e) => e.isArs)) {
-      final category = month.categoryOf(expense.categoryId);
-      final key = category?.name ?? 'Sin categoría';
-      final color = categoryColor(category?.color) ?? AppColors.verdigris;
-      final current = totals[key];
-      totals[key] = (
-        label: key,
-        value: (current?.value ?? 0) + expense.amount,
-        color: color,
-      );
+      final id = expense.categoryId;
+      totals[id] = (totals[id] ?? 0) + expense.amount;
     }
-
-    final list = totals.values.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-
-    final result = <Slice>[];
-    for (var i = 0; i < list.length && i < 5; i++) {
-      result.add(
-        Slice(label: list[i].label, value: list[i].value, color: list[i].color),
+    final result = totals.entries.map((entry) {
+      final category = month.categoryOf(entry.key);
+      return Slice(
+        label: category?.name ?? 'Sin categoría',
+        value: entry.value,
+        color: categoryColor(category?.color) ?? AppColors.verdigris,
       );
-    }
+    }).toList()..sort((a, b) => b.value.compareTo(a.value));
     return result;
   }
 }
@@ -555,11 +573,8 @@ class _Donut extends StatelessWidget {
                 ),
               ),
               Text(
-                total > 0 ? 'del mes' : 'sin gastos',
-                style: const TextStyle(
-                  fontSize: 9.5,
-                  color: AppColors.muted,
-                ),
+                total > 0 ? 'Ver detalle' : 'sin gastos',
+                style: const TextStyle(fontSize: 9.5, color: AppColors.muted),
               ),
             ],
           ),
@@ -625,15 +640,13 @@ class _RecentMovements extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final month = data;
-    if (month == null ||
-        (month.expenses.isEmpty && month.incomes.isEmpty)) {
+    if (month == null || (month.expenses.isEmpty && month.incomes.isEmpty)) {
       return const SoftCard(
         padding: EdgeInsets.zero,
         child: EmptyState(
           icon: Icons.receipt_long_outlined,
           title: 'Sin movimientos',
-          message:
-              'Los gastos que cargues aparecen acá, del más nuevo al más viejo.',
+          message: 'Los gastos que cargues aparecen acá, del más nuevo al más viejo.',
         ),
       );
     }
@@ -651,7 +664,8 @@ class _RecentMovements extends StatelessWidget {
           value: Formats.ars(expense.amount),
           date: expense.shownDate,
           icon: categoryIcon(month.categoryOf(expense.categoryId)?.icon),
-          color: categoryColor(month.categoryOf(expense.categoryId)?.color) ??
+          color:
+              categoryColor(month.categoryOf(expense.categoryId)?.color) ??
               AppColors.verdigris,
         ),
       for (final income in month.incomes.where((i) => !i.isCarryover))
@@ -663,11 +677,11 @@ class _RecentMovements extends StatelessWidget {
             Formats.date(income.shownDate),
             month.categoryOf(income.categoryId)?.name ?? 'Ingreso',
           ].join(' · '),
-          value: Formats.ars(income.amount),
+          value: Formats.money(income.amount, income.currency),
           date: income.shownDate,
           icon: categoryIcon(month.categoryOf(income.categoryId)?.icon),
           color: AppColors.verdigris,
-          isIncome: true,
+          income: income,
         ),
     ]..sort((a, b) => b.date.compareTo(a.date));
 
@@ -679,18 +693,19 @@ class _RecentMovements extends StatelessWidget {
         children: [
           for (var i = 0; i < visible.length; i++) ...[
             if (i > 0)
-              const Divider(
-                height: 1,
-                indent: 68,
-                color: AppColors.hairline,
+              const Divider(height: 1, indent: 68, color: AppColors.hairline),
+            InkWell(
+              onTap: visible[i].income == null
+                  ? null
+                  : () => showQuickAddSheet(context, income: visible[i].income),
+              child: MovementTile(
+                icon: visible[i].icon,
+                color: visible[i].color,
+                title: visible[i].title,
+                subtitle: visible[i].subtitle,
+                value: visible[i].value,
+                isIncome: visible[i].income != null,
               ),
-            MovementTile(
-              icon: visible[i].icon,
-              color: visible[i].color,
-              title: visible[i].title,
-              subtitle: visible[i].subtitle,
-              value: visible[i].value,
-              isIncome: visible[i].isIncome,
             ),
           ],
         ],
@@ -707,7 +722,7 @@ class _Movement {
     required this.date,
     required this.icon,
     required this.color,
-    this.isIncome = false,
+    this.income,
   });
 
   final String title;
@@ -716,5 +731,5 @@ class _Movement {
   final DateTime date;
   final IconData icon;
   final Color color;
-  final bool isIncome;
+  final Income? income;
 }

@@ -61,9 +61,7 @@ class FinanceRepository {
 
     return MonthData(
       month: month,
-      expenses: expenseRows
-          .map((row) => Expense.fromMap(row))
-          .toList(),
+      expenses: expenseRows.map((row) => Expense.fromMap(row)).toList(),
       incomes: incomeRows.map((row) => Income.fromMap(row)).toList(),
       categories: categories,
     );
@@ -154,7 +152,8 @@ class FinanceRepository {
     });
   }
 
-  Future<void> addIncome({
+  Future<void> saveIncome({
+    String? id,
     required DateTime period,
     required String categoryId,
     required double amount,
@@ -164,7 +163,7 @@ class FinanceRepository {
     String? receivedBy,
     String kind = 'normal',
   }) {
-    return _client.from('incomes').insert({
+    final fields = {
       'period_month': '${Formats.periodKey(period)}-01',
       'occurred_on': occurredOn?.toIso8601String().substring(0, 10),
       'category_id': categoryId,
@@ -172,9 +171,21 @@ class FinanceRepository {
       'currency': currency,
       'detail': _blankToNull(detail),
       'received_by': receivedBy,
+      'updated_by': currentUserId,
+    };
+    final incomes = _client.from('incomes');
+    if (id != null) {
+      return incomes
+          .update(fields)
+          .eq('id', id)
+          .isFilter('deleted_at', null)
+          .select('id')
+          .single();
+    }
+    return incomes.insert({
+      ...fields,
       'kind': kind,
       'created_by': currentUserId,
-      'updated_by': currentUserId,
     });
   }
 
@@ -195,7 +206,10 @@ class FinanceRepository {
           'deleted_at': DateTime.now().toUtc().toIso8601String(),
           'updated_by': currentUserId,
         })
-        .eq('id', id);
+        .eq('id', id)
+        .isFilter('deleted_at', null)
+        .select('id')
+        .single();
   }
 
   Future<String> addCategory({
@@ -217,10 +231,10 @@ class FinanceRepository {
   }
 
   Future<void> renameCategory(String id, String name) {
-    return _client.from('categories').update({
-      'name': name.trim(),
-      'updated_by': currentUserId,
-    }).eq('id', id);
+    return _client
+        .from('categories')
+        .update({'name': name.trim(), 'updated_by': currentUserId})
+        .eq('id', id);
   }
 
   static String? _blankToNull(String? value) {

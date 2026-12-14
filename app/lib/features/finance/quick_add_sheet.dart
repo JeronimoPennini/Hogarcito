@@ -12,17 +12,23 @@ import '../card/card_providers.dart';
 import 'finance_providers.dart';
 
 /// Abre la carga rápida. Es la acción principal de la app.
-Future<void> showQuickAddSheet(BuildContext context) {
+Future<void> showQuickAddSheet(
+  BuildContext context, {
+  Income? income,
+  bool startIncome = false,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => const QuickAddSheet(),
+    builder: (_) => QuickAddSheet(income: income, startIncome: startIncome),
   );
 }
 
 class QuickAddSheet extends ConsumerStatefulWidget {
-  const QuickAddSheet({super.key});
+  const QuickAddSheet({super.key, this.income, this.startIncome = false});
+  final Income? income;
+  final bool startIncome;
 
   @override
   ConsumerState<QuickAddSheet> createState() => _QuickAddSheetState();
@@ -57,6 +63,19 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         : month;
     _cardMonth = month;
     _paidBy = ref.read(profileProvider).asData?.value?.id;
+    final income = widget.income;
+    if (widget.startIncome || income != null) _mode = 1;
+    if (income != null) {
+      _amount.text = income.amount
+          .toString()
+          .replaceAll('.', ',')
+          .replaceFirst(RegExp(r',0$'), '');
+      _detail.text = income.detail ?? '';
+      _currency = income.currency;
+      _categoryId = income.categoryId;
+      _paidBy = income.receivedBy;
+      _date = income.occurredOn;
+    }
   }
 
   @override
@@ -80,6 +99,44 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       confirmText: 'Listo',
     );
     if (picked != null) setState(() => _date = picked);
+  }
+
+  Future<void> _deleteIncome() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('¿Eliminar este ingreso?'),
+        content: Text(
+          'Se quitarán ${Formats.money(widget.income!.amount, widget.income!.currency)} de los ingresos del mes.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(movementActionsProvider).deleteIncome(widget.income!.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Ingreso eliminado')));
+      Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'No se pudo eliminar el ingreso.';
+        });
+      }
+    }
   }
 
   Future<void> _save() async {
@@ -110,14 +167,17 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
 
     try {
       if (_isCard) {
-        await ref.read(cardActionsProvider).addPurchase(
-          product: _detail.text,
-          total: amount,
-          installments: _installments,
-          firstPeriod: _cardMonth,
-        );
+        await ref
+            .read(cardActionsProvider)
+            .addPurchase(
+              product: _detail.text,
+              total: amount,
+              installments: _installments,
+              firstPeriod: _cardMonth,
+            );
       } else if (_isIncome) {
-        await actions.addIncome(
+        await actions.saveIncome(
+          id: widget.income?.id,
           period: period,
           categoryId: _categoryId!,
           amount: amount,
@@ -137,6 +197,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
           paidBy: _paidBy,
         );
       }
+      if (!mounted) return;
       navigator.pop();
       messenger.showSnackBar(
         SnackBar(
@@ -178,6 +239,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   Widget _detailField({required String label, String? hint}) {
     return TextField(
       controller: _detail,
+      maxLines: _isIncome ? null : 1,
       textCapitalization: TextCapitalization.sentences,
       decoration: InputDecoration(labelText: label, hintText: hint),
     );
@@ -189,14 +251,11 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final members = ref.watch(membersProvider).asData?.value ?? const [];
     final month = ref.watch(selectedMonthProvider);
     final kind = _isIncome ? 'income' : 'expense';
-    final visible =
-        categories.where((c) => c.kind == kind).toList()
-          ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    final visible = categories.where((c) => c.kind == kind).toList()
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Container(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.92,
@@ -228,6 +287,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                     child: Text(
                       _isCard
                           ? 'Compra con tarjeta'
+                          : widget.income != null
+                          ? 'Editar ingreso'
                           : (_isIncome ? 'Nuevo ingreso' : 'Nuevo gasto'),
                       style: const TextStyle(
                         fontSize: 22,
@@ -251,15 +312,25 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 ],
               ),
               const SizedBox(height: 8),
-              PillTabs(
-                selected: _mode,
-                labels: const ['Gasto', 'Ingreso', 'Tarjeta'],
-                onChanged: (value) => setState(() {
-                  _mode = value;
-                  _categoryId = null;
-                  _error = null;
-                }),
-              ),
+              if (widget.income != null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _saving ? null : _deleteIncome,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Eliminar ingreso'),
+                  ),
+                )
+              else
+                PillTabs(
+                  selected: _mode,
+                  labels: const ['Gasto', 'Ingreso', 'Tarjeta'],
+                  onChanged: (value) => setState(() {
+                    _mode = value;
+                    _categoryId = null;
+                    _error = null;
+                  }),
+                ),
               const SizedBox(height: 18),
               _AmountField(
                 controller: _amount,
@@ -276,8 +347,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 const SizedBox(height: 8),
                 _InstallmentsStepper(
                   value: _installments,
-                  onChanged: (value) =>
-                      setState(() => _installments = value),
+                  onChanged: (value) => setState(() => _installments = value),
                 ),
                 const SizedBox(height: 18),
                 const MiniLabel('Primer cuota'),
@@ -409,8 +479,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                           name: member.displayName,
                           selected: member.id == _paidBy,
                           onTap: () => setState(
-                            () => _paidBy =
-                                member.id == _paidBy ? null : member.id,
+                            () => _paidBy = member.id == _paidBy
+                                ? null
+                                : member.id,
                           ),
                         ),
                     ],
@@ -452,8 +523,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                           _isCard
                               ? 'Guardar compra'
                               : (_isIncome
-                                  ? 'Guardar ingreso'
-                                  : 'Guardar gasto'),
+                                    ? 'Guardar ingreso'
+                                    : 'Guardar gasto'),
                         ),
                 ),
               ),
@@ -699,10 +770,7 @@ class _FieldButton extends StatelessWidget {
 }
 
 class _InstallmentsStepper extends StatelessWidget {
-  const _InstallmentsStepper({
-    required this.value,
-    required this.onChanged,
-  });
+  const _InstallmentsStepper({required this.value, required this.onChanged});
 
   final int value;
   final ValueChanged<int> onChanged;
