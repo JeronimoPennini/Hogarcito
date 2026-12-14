@@ -46,6 +46,13 @@ jobs:
             base_href="/${repo_name}/"
           fi
           flutter build web --release --base-href "$base_href"
+          # Give each deployment unique script URLs so cached builds don't mix.
+          cd build/web
+          grep -Fq 'main.dart.js' flutter_bootstrap.js
+          grep -Fq 'flutter_bootstrap.js' index.html
+          sed -i "s/main\.dart\.js/main.dart.js?v=$GITHUB_SHA/g" flutter_bootstrap.js
+          sed -i "s/flutter_bootstrap\.js/flutter_bootstrap.js?v=$GITHUB_SHA/g" index.html
+          cd ../..
           cp build/web/index.html build/web/404.html
           touch build/web/.nojekyll
 
