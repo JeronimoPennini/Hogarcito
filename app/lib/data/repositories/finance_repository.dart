@@ -216,6 +216,7 @@ class FinanceRepository {
     required String kind,
     required String name,
     String? icon,
+    String? color,
   }) async {
     final inserted = await _client
         .from('categories')
@@ -223,6 +224,7 @@ class FinanceRepository {
           'kind': kind,
           'name': name.trim(),
           'icon': ?icon,
+          'color': ?color,
           'sort_order': 100,
           'created_by': currentUserId,
           'updated_by': currentUserId,
@@ -236,12 +238,14 @@ class FinanceRepository {
     String id, {
     required String name,
     String? icon,
+    String? color,
   }) {
     return _client
         .from('categories')
         .update({
           'name': name.trim(),
           'icon': ?icon,
+          'color': ?color,
           'updated_by': currentUserId,
         })
         .eq('id', id);

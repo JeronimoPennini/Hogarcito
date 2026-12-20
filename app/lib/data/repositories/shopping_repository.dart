@@ -48,4 +48,8 @@ class ShoppingRepository {
   Future<void> deleteItem(String id) {
     return _client.from('shopping_items').delete().eq('id', id);
   }
+
+  Future<void> clearBought() {
+    return _client.from('shopping_items').delete().eq('bought', true);
+  }
 }

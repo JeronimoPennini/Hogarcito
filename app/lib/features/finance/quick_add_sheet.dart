@@ -231,6 +231,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
             kind: _isIncome ? 'income' : 'expense',
             name: result.name,
             icon: result.icon,
+            color: result.color,
           );
       if (!mounted) return;
       setState(() => _categoryId = id);

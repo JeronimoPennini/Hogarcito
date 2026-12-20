@@ -190,7 +190,8 @@ class MonthData {
     var total = 0.0;
     for (final expense in expenses) {
       if (expense.isArs &&
-          categoryOf(expense.categoryId)?.name == 'Ahorros') {
+          categoryOf(expense.categoryId)?.name.trim().toLowerCase() ==
+              'ahorros') {
         total += expense.amount;
       }
     }

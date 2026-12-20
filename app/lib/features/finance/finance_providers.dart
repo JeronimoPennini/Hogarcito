@@ -121,18 +121,24 @@ class CategoryActions {
     required String kind,
     required String name,
     String? icon,
+    String? color,
   }) async {
     final id = await _ref
         .read(financeRepositoryProvider)
-        .addCategory(kind: kind, name: name, icon: icon);
+        .addCategory(kind: kind, name: name, icon: icon, color: color);
     _refresh();
     return id;
   }
 
-  Future<void> update(String id, {required String name, String? icon}) async {
+  Future<void> update(
+    String id, {
+    required String name,
+    String? icon,
+    String? color,
+  }) async {
     await _ref
         .read(financeRepositoryProvider)
-        .updateCategory(id, name: name, icon: icon);
+        .updateCategory(id, name: name, icon: icon, color: color);
     _refresh();
   }
 

@@ -142,18 +142,24 @@ class _CategorySection extends ConsumerWidget {
         title: category == null ? 'Nueva categoría' : 'Editar categoría',
         initialName: category?.name,
         initialIcon: category?.icon,
-        accentColor: categoryColor(category?.color) ?? AppColors.verdigris,
+        initialColor: category?.color,
       );
       if (result == null || !context.mounted) return;
       final actions = ref.read(categoryActionsProvider);
       try {
         if (category == null) {
-          await actions.add(kind: kind, name: result.name, icon: result.icon);
+          await actions.add(
+            kind: kind,
+            name: result.name,
+            icon: result.icon,
+            color: result.color,
+          );
         } else {
           await actions.update(
             category.id,
             name: result.name,
             icon: result.icon,
+            color: result.color,
           );
         }
       } catch (_) {

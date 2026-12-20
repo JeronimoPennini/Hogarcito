@@ -47,7 +47,7 @@ class ProjectionRepository {
 
     final incomeRows = await _client
         .from('incomes')
-        .select('amount')
+        .select('amount, period_month')
         .inFilter('period_month', periods)
         .eq('currency', 'ARS')
         .eq('kind', 'normal')
@@ -84,19 +84,23 @@ class ProjectionRepository {
     };
 
     final variableTotals = <String, double>{};
+    final variableMonths = <String>{};
     for (final row in expenseRows) {
       final categoryId = row['category_id'] as String?;
       if (categoryId == null || excludedIds.contains(categoryId)) continue;
+      final periodMonth = row['period_month'] as String?;
+      if (periodMonth != null) variableMonths.add(periodMonth);
       variableTotals[categoryId] =
           (variableTotals[categoryId] ?? 0) +
           ((row['amount'] as num?)?.toDouble() ?? 0);
     }
+    final expenseDivisor = variableMonths.isEmpty ? 1 : variableMonths.length;
 
     final variableLines = variableTotals.entries
         .map(
           (entry) => ProjectionLine(
             name: categoryNames[entry.key] ?? 'Sin categoría',
-            amount: entry.value / _window,
+            amount: entry.value / expenseDivisor,
           ),
         )
         .where((line) => line.amount > 0)
@@ -108,13 +112,18 @@ class ProjectionRepository {
       (sum, row) => sum + ((row['amount'] as num?)?.toDouble() ?? 0),
     );
 
+    final incomeMonths = <String>{
+      for (final row in incomeRows)
+        if (row['period_month'] is String) row['period_month'] as String,
+    };
+    final incomeDivisor = incomeMonths.isEmpty ? 1 : incomeMonths.length;
     final incomeAverage = incomeRows.isEmpty
         ? 0.0
         : incomeRows.fold(
                 0.0,
                 (sum, row) => sum + ((row['amount'] as num?)?.toDouble() ?? 0),
               ) /
-            _window;
+            incomeDivisor;
 
     final manualIncome = (setting?['amount'] as num?)?.toDouble();
 

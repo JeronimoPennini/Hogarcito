@@ -1,5 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Colores disponibles para elegir al crear o editar una categoría.
+const categoryColorOptions = <String>[
+  '#2A9D8F',
+  '#E76F51',
+  '#E9C46A',
+  '#264653',
+  '#F4A261',
+  '#457B9D',
+  '#9B5DE5',
+  '#6D6875',
+];
+
 /// Nombres de íconos disponibles para elegir al crear o editar una categoría.
 const categoryIconOptions = <String>[
   'category',

@@ -68,6 +68,23 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     }
   }
 
+  Future<void> _clearBought() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(shoppingActionsProvider).clearBought();
+    } catch (_) {
+      if (mounted) {
+        _error = 'No se pudieron limpiar los comprados. Probá de nuevo.';
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _manage(ShoppingItem item, {required bool delete}) async {
     if (_busy) return;
     var name = item.name;
@@ -180,7 +197,36 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                 style: const TextStyle(fontSize: 12.5, color: AppColors.rose),
               ),
             ],
-            const SizedBox(height: 16),
+            if (asyncItems.asData?.value case final items?
+                when items.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      () {
+                        final pending = items.where((i) => !i.bought).length;
+                        final bought = items.length - pending;
+                        if (bought == 0) return '$pending por comprar';
+                        return '$pending por comprar · $bought comprados';
+                      }(),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.muted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (items.any((i) => i.bought))
+                    TextButton.icon(
+                      onPressed: _busy ? null : _clearBought,
+                      icon: const Icon(Icons.cleaning_services_outlined, size: 16),
+                      label: const Text('Limpiar comprados'),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 8),
             Expanded(
               child: asyncItems.when(
                 loading: () => const Center(child: CircularProgressIndicator()),

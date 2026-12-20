@@ -40,6 +40,11 @@ class ShoppingActions {
     await _repo.deleteItem(id);
     _ref.invalidate(shoppingItemsProvider);
   }
+
+  Future<void> clearBought() async {
+    await _repo.clearBought();
+    _ref.invalidate(shoppingItemsProvider);
+  }
 }
 
 final shoppingActionsProvider = Provider<ShoppingActions>((ref) {
