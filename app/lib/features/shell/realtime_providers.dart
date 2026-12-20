@@ -8,6 +8,7 @@ import '../debts/debts_providers.dart';
 import '../finance/finance_providers.dart';
 import '../projection/projection_providers.dart';
 import '../savings/savings_providers.dart';
+import '../shopping/shopping_providers.dart';
 
 /// Escucha los cambios del hogar en Supabase y refresca lo que está en
 /// pantalla, para que los dos vean lo mismo sin recargar.
@@ -51,6 +52,10 @@ final realtimeSyncProvider = Provider<void>((ref) {
     ref.invalidate(projectionProvider);
   }
 
+  void refreshShopping(PostgresChangePayload _) {
+    ref.invalidate(shoppingItemsProvider);
+  }
+
   final channel = client.channel('hogar-sync');
   void listen(String table, void Function(PostgresChangePayload) callback) {
     channel.onPostgresChanges(
@@ -75,6 +80,7 @@ final realtimeSyncProvider = Provider<void>((ref) {
   listen('accounts', refreshCheckPoint);
   listen('fixed_templates', refreshProjection);
   listen('projection_settings', refreshProjection);
+  listen('shopping_items', refreshShopping);
 
   channel.subscribe();
   ref.onDispose(() => client.removeChannel(channel));

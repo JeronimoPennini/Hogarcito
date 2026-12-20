@@ -13,6 +13,7 @@ import '../debts/debts_providers.dart';
 import '../finance/finance_providers.dart';
 import '../finance/quick_add_sheet.dart';
 import '../projection/projection_card.dart';
+import '../savings/savings_providers.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key, this.onSeeExpenses});
@@ -35,8 +36,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final month = ref.watch(selectedMonthProvider);
     final data = ref.watch(monthDataProvider).asData?.value;
     final loading = ref.watch(monthDataProvider).isLoading;
+    final savings = ref.watch(savingsSnapshotProvider).asData?.value;
     final debts = ref.watch(debtsSnapshotProvider).asData?.value;
     final nextDebt = debts?.nextInstallment;
+    final rate = savings?.rateFor(month);
+    final monthSavingsArsNet = savings == null
+        ? 0.0
+        : savings.monthIn(month, 'ARS') - savings.monthOut(month, 'ARS');
+    final monthSavingsUsdNet = savings == null
+        ? 0.0
+        : savings.monthIn(month, 'USD') - savings.monthOut(month, 'USD');
+    final monthSavingsTotalArs =
+        (data?.savingsArs ?? 0) +
+        monthSavingsArsNet +
+        (rate != null ? monthSavingsUsdNet * rate : 0.0);
+    final monthSavingsCaption = (rate == null && monthSavingsUsdNet != 0)
+        ? 'Más ${Formats.usd(monthSavingsUsdNet)}'
+        : null;
     final debtValue = debts == null
         ? '—'
         : debts.pendingUsd > 0
@@ -119,7 +135,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               Expanded(
                 child: StatTile(
                   label: 'Ahorro del mes',
-                  value: Formats.ars(data?.savingsArs ?? 0),
+                  value: Formats.ars(monthSavingsTotalArs),
+                  caption: monthSavingsCaption,
                   icon: Icons.savings_outlined,
                   color: const Color(0xFFB98B26),
                   background: AppColors.sand,

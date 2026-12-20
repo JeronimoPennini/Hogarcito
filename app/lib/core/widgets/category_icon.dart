@@ -1,5 +1,33 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Nombres de íconos disponibles para elegir al crear o editar una categoría.
+const categoryIconOptions = <String>[
+  'category',
+  'home',
+  'receipt_long',
+  'school',
+  'shopping_basket',
+  'directions_car',
+  'pets',
+  'local_pharmacy',
+  'local_bar',
+  'celebration',
+  'directions_bus',
+  'flight',
+  'handyman',
+  'checkroom',
+  'savings',
+  'credit_card',
+  'cleaning_services',
+  'work',
+  'account_balance',
+  'person',
+  'trending_up',
+  'history',
+  'paid',
+  'account_balance_wallet',
+];
+
 /// Los íconos se guardan como nombre en Supabase. Si aparece uno nuevo,
 /// cae en el genérico en vez de romper.
 IconData categoryIcon(String? name) {

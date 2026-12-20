@@ -215,12 +215,14 @@ class FinanceRepository {
   Future<String> addCategory({
     required String kind,
     required String name,
+    String? icon,
   }) async {
     final inserted = await _client
         .from('categories')
         .insert({
           'kind': kind,
           'name': name.trim(),
+          'icon': ?icon,
           'sort_order': 100,
           'created_by': currentUserId,
           'updated_by': currentUserId,
@@ -230,10 +232,18 @@ class FinanceRepository {
     return inserted['id'] as String;
   }
 
-  Future<void> renameCategory(String id, String name) {
+  Future<void> updateCategory(
+    String id, {
+    required String name,
+    String? icon,
+  }) {
     return _client
         .from('categories')
-        .update({'name': name.trim(), 'updated_by': currentUserId})
+        .update({
+          'name': name.trim(),
+          'icon': ?icon,
+          'updated_by': currentUserId,
+        })
         .eq('id', id);
   }
 

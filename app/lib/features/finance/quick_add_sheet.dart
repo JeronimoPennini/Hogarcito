@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format/formats.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/category_dialog.dart';
 import '../../core/widgets/category_icon.dart';
 import '../../core/widgets/ui.dart';
 import '../../data/models/finance.dart';
@@ -218,12 +219,19 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   }
 
   Future<void> _createCategory() async {
-    final name = await _askCategoryName(context);
-    if (name == null || !mounted) return;
+    final result = await showCategoryDialog(
+      context,
+      title: 'Nueva categoría',
+    );
+    if (result == null || !mounted) return;
     try {
       final id = await ref
           .read(categoryActionsProvider)
-          .add(kind: _isIncome ? 'income' : 'expense', name: name);
+          .add(
+            kind: _isIncome ? 'income' : 'expense',
+            name: result.name,
+            icon: result.icon,
+          );
       if (!mounted) return;
       setState(() => _categoryId = id);
     } catch (_) {
@@ -813,37 +821,4 @@ class _InstallmentsStepper extends StatelessWidget {
       ),
     );
   }
-}
-
-Future<String?> _askCategoryName(BuildContext context) {
-  final controller = TextEditingController();
-  return showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Nueva categoría'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(labelText: 'Nombre'),
-        onSubmitted: (value) {
-          final name = value.trim();
-          if (name.isNotEmpty) Navigator.pop(context, name);
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        TextButton(
-          onPressed: () {
-            final name = controller.text.trim();
-            if (name.isNotEmpty) Navigator.pop(context, name);
-          },
-          child: const Text('Guardar'),
-        ),
-      ],
-    ),
-  ).whenComplete(controller.dispose);
 }

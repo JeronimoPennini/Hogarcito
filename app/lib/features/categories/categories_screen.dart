@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/category_dialog.dart';
 import '../../core/widgets/category_icon.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/ui.dart';
@@ -136,17 +137,30 @@ class _CategorySection extends ConsumerWidget {
       ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 
     Future<void> edit([Category? category]) async {
-      final name = await _askName(
+      final result = await showCategoryDialog(
         context,
-        title: category == null ? 'Nueva categoría' : 'Renombrar categoría',
-        initial: category?.name,
+        title: category == null ? 'Nueva categoría' : 'Editar categoría',
+        initialName: category?.name,
+        initialIcon: category?.icon,
+        accentColor: categoryColor(category?.color) ?? AppColors.verdigris,
       );
-      if (name == null) return;
+      if (result == null || !context.mounted) return;
       final actions = ref.read(categoryActionsProvider);
-      if (category == null) {
-        await actions.add(kind: kind, name: name);
-      } else {
-        await actions.rename(category.id, name);
+      try {
+        if (category == null) {
+          await actions.add(kind: kind, name: result.name, icon: result.icon);
+        } else {
+          await actions.update(
+            category.id,
+            name: result.name,
+            icon: result.icon,
+          );
+        }
+      } catch (_) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo guardar la categoría.')),
+        );
       }
     }
 
@@ -216,41 +230,4 @@ class _CategorySection extends ConsumerWidget {
       ],
     );
   }
-}
-
-Future<String?> _askName(
-  BuildContext context, {
-  required String title,
-  String? initial,
-}) {
-  final controller = TextEditingController(text: initial ?? '');
-  return showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(labelText: 'Nombre'),
-        onSubmitted: (value) {
-          final name = value.trim();
-          if (name.isNotEmpty) Navigator.pop(context, name);
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        TextButton(
-          onPressed: () {
-            final name = controller.text.trim();
-            if (name.isNotEmpty) Navigator.pop(context, name);
-          },
-          child: const Text('Guardar'),
-        ),
-      ],
-    ),
-  ).whenComplete(controller.dispose);
 }

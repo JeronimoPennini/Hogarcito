@@ -1,37 +1,27 @@
-import 'dart:convert';
-
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/format/formats.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/ui.dart';
+import '../../data/models/shopping.dart';
+import '../auth/auth_providers.dart';
+import 'shopping_providers.dart';
 
-class ShoppingScreen extends StatefulWidget {
-  const ShoppingScreen({super.key, required this.storageKey});
+class ShoppingScreen extends ConsumerStatefulWidget {
+  const ShoppingScreen({super.key, this.storageKey});
 
-  final String storageKey;
+  final String? storageKey;
 
   @override
-  State<ShoppingScreen> createState() => _ShoppingScreenState();
+  ConsumerState<ShoppingScreen> createState() => _ShoppingScreenState();
 }
 
-typedef _Product = ({String name, String date, bool bought});
-
-class _ShoppingScreenState extends State<ShoppingScreen> {
-  final _storage = SharedPreferencesAsync();
+class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
-  List<_Product>? _items;
   bool _busy = false;
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
 
   @override
   void dispose() {
@@ -40,52 +30,46 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     super.dispose();
   }
 
-  Future<List<_Product>> _read() async {
-    final raw = await _storage.getString(widget.storageKey);
-    if (raw == null) return [];
-    return [
-      for (final row in jsonDecode(raw) as List)
-        (
-          name: row['name'] as String,
-          date: row['date'] as String,
-          bought: row['bought'] as bool? ?? false,
-        ),
-    ];
-  }
-
-  Future<void> _load() async {
+  Future<void> _add() async {
+    final name = _input.text.trim();
+    if (name.isEmpty || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      final items = await _read();
-      if (mounted) setState(() => _items = items);
+      await ref.read(shoppingActionsProvider).add(name);
+      if (!mounted) return;
+      _input.clear();
+      if (_scroll.hasClients) _scroll.jumpTo(0);
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo leer la lista.');
+      if (mounted) {
+        _error = 'No se pudo agregar. Revisá tu conexión y probá de nuevo.';
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _add() {
-    final name = _input.text.trim();
-    if (name.isEmpty) return;
-    final product = (
-      name: name,
-      date: Formats.date(DateTime.now()),
-      bought: false,
-    );
-    _save((items) => items.insert(0, product), adding: true);
+  Future<void> _toggle(ShoppingItem item) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(shoppingActionsProvider).toggle(item.id, !item.bought);
+    } catch (_) {
+      if (mounted) {
+        _error = 'No se pudo actualizar. Probá de nuevo.';
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  void _toggle(int index) {
-    final item = _items![index];
-    _save(
-      (items) => items[index] = (
-        name: item.name,
-        date: item.date,
-        bought: !item.bought,
-      ),
-    );
-  }
-
-  Future<void> _manage(int index, {required bool delete}) async {
-    final item = _items![index];
+  Future<void> _manage(ShoppingItem item, {required bool delete}) async {
+    if (_busy) return;
     var name = item.name;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -121,48 +105,21 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
       ),
     );
     if (!mounted || confirmed != true) return;
-    await _save((items) {
-      if (delete) {
-        items.removeAt(index);
-      } else {
-        items[index] = (name: name, date: item.date, bought: item.bought);
-      }
-    });
-  }
-
-  Future<void> _save(
-    void Function(List<_Product>) change, {
-    bool adding = false,
-  }) async {
-    if (_busy || _items == null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final items = await _read();
-      if (!mounted) return;
-      if (!adding && !listEquals(items, _items)) {
-        _items = items;
-        _error = 'La lista cambió. Revisala y volvé a intentarlo.';
-        return;
-      }
-      change(items);
-      await _storage.setString(
-        widget.storageKey,
-        jsonEncode([
-          for (final item in items)
-            {'name': item.name, 'date': item.date, 'bought': item.bought},
-        ]),
-      );
-      if (!mounted) return;
-      _items = items;
-      if (adding) {
-        _input.clear();
-        if (_scroll.hasClients) _scroll.jumpTo(0);
+      final actions = ref.read(shoppingActionsProvider);
+      if (delete) {
+        await actions.delete(item.id);
+      } else {
+        await actions.rename(item.id, name);
       }
     } catch (_) {
-      _error = 'No se pudo guardar. Volvé a intentarlo.';
+      if (mounted) {
+        _error = 'No se pudo guardar. Probá de nuevo.';
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -170,7 +127,17 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final items = _items;
+    final asyncItems = ref.watch(shoppingItemsProvider);
+    final members = ref.watch(membersProvider).asData?.value ?? const [];
+
+    String? memberName(String? id) {
+      if (id == null) return null;
+      for (final member in members) {
+        if (member.id == id) return member.displayName;
+      }
+      return null;
+    }
+
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
@@ -179,97 +146,125 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
           children: [
             const ScreenHeader(
               title: 'Lista de compras',
-              subtitle: 'Guardada en este dispositivo',
+              subtitle: 'Compartida en tiempo real con tu hogar',
             ),
             const SizedBox(height: 16),
-            if (items == null)
-              Center(
-                child: _error == null
-                    ? const CircularProgressIndicator()
-                    : TextButton(
-                        onPressed: _load,
-                        child: Text('$_error Reintentar'),
-                      ),
-              )
-            else ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _input,
-                      readOnly: _busy,
-                      textCapitalization: TextCapitalization.sentences,
-                      textInputAction: TextInputAction.done,
-                      onEditingComplete: () {},
-                      onSubmitted: (_) => _add(),
-                      decoration: const InputDecoration(
-                        labelText: 'Producto',
-                        hintText: 'Ej. Leche',
-                      ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    readOnly: _busy,
+                    textCapitalization: TextCapitalization.sentences,
+                    textInputAction: TextInputAction.done,
+                    onEditingComplete: () {},
+                    onSubmitted: (_) => _add(),
+                    decoration: const InputDecoration(
+                      labelText: 'Producto',
+                      hintText: 'Ej. Leche',
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  IconButton.filled(
-                    tooltip: 'Agregar producto',
-                    onPressed: _busy ? null : _add,
-                    icon: const Icon(Icons.add_rounded),
-                  ),
-                ],
-              ),
-              if (_error != null) Text(_error!),
-              const SizedBox(height: 16),
-              Expanded(
-                child: items.isEmpty
-                    ? const Center(
-                        child: Text('Agregá el primer producto para empezar.'),
-                      )
-                    : ListView.separated(
-                        controller: _scroll,
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemCount: items.length,
-                        separatorBuilder: (_, _) =>
-                            const Divider(height: 1, color: AppColors.hairline),
-                        itemBuilder: (_, index) {
-                          final item = items[index];
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            onTap: _busy ? null : () => _toggle(index),
-                            leading: Checkbox(
-                              value: item.bought,
-                              onChanged: _busy ? null : (_) => _toggle(index),
-                            ),
-                            title: Text(
-                              item.name,
-                              style: item.bought
-                                  ? const TextStyle(
-                                      decoration: TextDecoration.lineThrough,
-                                      color: AppColors.muted,
-                                    )
-                                  : null,
-                            ),
-                            subtitle: Text(item.date),
-                            trailing: PopupMenuButton<String>(
-                              tooltip: 'Opciones de ${item.name}',
-                              enabled: !_busy,
-                              onSelected: (action) =>
-                                  _manage(index, delete: action == 'delete'),
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'edit',
-                                  child: Text('Editar'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Text('Eliminar'),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
+                ),
+                const SizedBox(width: 10),
+                IconButton.filled(
+                  tooltip: 'Agregar producto',
+                  onPressed: _busy ? null : _add,
+                  icon: const Icon(Icons.add_rounded),
+                ),
+              ],
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: const TextStyle(fontSize: 12.5, color: AppColors.rose),
               ),
             ],
+            const SizedBox(height: 16),
+            Expanded(
+              child: asyncItems.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (_, _) => Center(
+                  child: TextButton(
+                    onPressed: () => ref.invalidate(shoppingItemsProvider),
+                    child: const Text(
+                      'No se pudo cargar la lista. Reintentar',
+                    ),
+                  ),
+                ),
+                data: (items) {
+                  if (items.isEmpty) {
+                    return RefreshIndicator(
+                      onRefresh: () =>
+                          ref.refresh(shoppingItemsProvider.future),
+                      child: ListView(
+                        children: const [
+                          SizedBox(height: 80),
+                          Center(
+                            child: Text(
+                              'Agregá el primer producto para empezar.',
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  return RefreshIndicator(
+                    onRefresh: () => ref.refresh(shoppingItemsProvider.future),
+                    child: ListView.separated(
+                      controller: _scroll,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: AppColors.hairline),
+                      itemBuilder: (_, index) {
+                        final item = items[index];
+                        final author = memberName(item.createdBy);
+                        final dateText = Formats.date(item.createdAt.toLocal());
+                        final subtitle = author == null
+                            ? dateText
+                            : '$dateText · $author';
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          onTap: _busy ? null : () => _toggle(item),
+                          leading: Checkbox(
+                            value: item.bought,
+                            onChanged: _busy ? null : (_) => _toggle(item),
+                          ),
+                          title: Text(
+                            item.name,
+                            style: item.bought
+                                ? const TextStyle(
+                                    decoration: TextDecoration.lineThrough,
+                                    color: AppColors.muted,
+                                  )
+                                : null,
+                          ),
+                          subtitle: Text(subtitle),
+                          trailing: PopupMenuButton<String>(
+                            tooltip: 'Opciones de ${item.name}',
+                            enabled: !_busy,
+                            onSelected: (action) =>
+                                _manage(item, delete: action == 'delete'),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'edit',
+                                child: Text('Editar'),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text('Eliminar'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
           ],
         ),
       ),
