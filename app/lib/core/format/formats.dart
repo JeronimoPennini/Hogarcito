@@ -71,6 +71,16 @@ abstract final class Formats {
     return DateTime(int.parse(parts[0]), int.parse(parts[1]));
   }
 
+  /// Formato editable con puntitos de miles y coma decimal (`1.500,5`).
+  static String formatEditableAmount(double value) {
+    final isWhole = value == value.roundToDouble();
+    if (isWhole) {
+      return _ars.format(value.round());
+    }
+    final formatted = _usd.format(value);
+    return formatted.replaceFirst(RegExp(r',?0+$'), '');
+  }
+
   /// Acepta lo que la gente escribe: `150000`, `150.000`, `1.500,50`.
   /// Devuelve null si no hay un número válido.
   static double? parseAmount(String raw) {

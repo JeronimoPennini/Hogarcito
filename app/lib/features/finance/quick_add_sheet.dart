@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/format/amount_input_formatter.dart';
 import '../../core/format/formats.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/category_dialog.dart';
@@ -16,19 +17,35 @@ import 'finance_providers.dart';
 Future<void> showQuickAddSheet(
   BuildContext context, {
   Income? income,
+  Expense? expense,
   bool startIncome = false,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => QuickAddSheet(income: income, startIncome: startIncome),
+    builder: (_) => QuickAddSheet(
+      income: income,
+      expense: expense,
+      startIncome: startIncome,
+    ),
   );
 }
 
+/// Abre la edición de un gasto existente (permite cambiar categoría, monto, etc.).
+Future<void> showEditExpenseSheet(BuildContext context, Expense expense) {
+  return showQuickAddSheet(context, expense: expense);
+}
+
 class QuickAddSheet extends ConsumerStatefulWidget {
-  const QuickAddSheet({super.key, this.income, this.startIncome = false});
+  const QuickAddSheet({
+    super.key,
+    this.income,
+    this.expense,
+    this.startIncome = false,
+  });
   final Income? income;
+  final Expense? expense;
   final bool startIncome;
 
   @override
@@ -51,6 +68,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   int _installments = 1;
   late DateTime _cardMonth;
 
+  bool get _isEditingExpense => widget.expense != null;
   bool get _isIncome => _mode == 1;
   bool get _isCard => _mode == 2;
 
@@ -64,13 +82,22 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         : month;
     _cardMonth = month;
     _paidBy = ref.read(profileProvider).asData?.value?.id;
+    final expense = widget.expense;
+    if (expense != null) {
+      _mode = 0;
+      _amount.text = Formats.formatEditableAmount(expense.amount);
+      _detail.text = expense.detail ?? '';
+      _currency = expense.currency;
+      _categoryId = expense.categoryId;
+      _paidBy = expense.paidBy;
+      _date = expense.occurredOn;
+      _cardMonth = expense.period;
+      return;
+    }
     final income = widget.income;
     if (widget.startIncome || income != null) _mode = 1;
     if (income != null) {
-      _amount.text = income.amount
-          .toString()
-          .replaceAll('.', ',')
-          .replaceFirst(RegExp(r',0$'), '');
+      _amount.text = Formats.formatEditableAmount(income.amount);
       _detail.text = income.detail ?? '';
       _currency = income.currency;
       _categoryId = income.categoryId;
@@ -100,6 +127,46 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       confirmText: 'Listo',
     );
     if (picked != null) setState(() => _date = picked);
+  }
+
+  Future<void> _deleteExpense() async {
+    final expense = widget.expense;
+    if (expense == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('¿Eliminar este gasto?'),
+        content: const Text(
+          'Se borra del mes. Si fue un error, lo podés volver a cargar.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(movementActionsProvider).deleteExpense(expense.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Gasto eliminado')));
+      Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'No se pudo eliminar el gasto.';
+        });
+      }
+    }
   }
 
   Future<void> _deleteIncome() async {
@@ -167,7 +234,17 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final actions = ref.read(movementActionsProvider);
 
     try {
-      if (_isCard) {
+      if (_isEditingExpense) {
+        await actions.updateExpense(
+          id: widget.expense!.id,
+          categoryId: _categoryId!,
+          amount: amount,
+          currency: _currency,
+          occurredOn: _date,
+          detail: _detail.text,
+          paidBy: _paidBy,
+        );
+      } else if (_isCard) {
         await ref
             .read(cardActionsProvider)
             .addPurchase(
@@ -203,9 +280,11 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            _isCard
-                ? 'Compra guardada'
-                : (_isIncome ? 'Ingreso guardado' : 'Gasto guardado'),
+            _isEditingExpense
+                ? 'Gasto actualizado'
+                : (_isCard
+                    ? 'Compra guardada'
+                    : (_isIncome ? 'Ingreso guardado' : 'Gasto guardado')),
           ),
         ),
       );
@@ -294,11 +373,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      _isCard
-                          ? 'Compra con tarjeta'
-                          : widget.income != null
-                          ? 'Editar ingreso'
-                          : (_isIncome ? 'Nuevo ingreso' : 'Nuevo gasto'),
+                      _isEditingExpense
+                          ? 'Editar gasto'
+                          : (_isCard
+                              ? 'Compra con tarjeta'
+                              : widget.income != null
+                              ? 'Editar ingreso'
+                              : (_isIncome ? 'Nuevo ingreso' : 'Nuevo gasto')),
                       style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
@@ -321,7 +402,16 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 ],
               ),
               const SizedBox(height: 8),
-              if (widget.income != null)
+              if (_isEditingExpense)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _saving ? null : _deleteExpense,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Eliminar gasto'),
+                  ),
+                )
+              else if (widget.income != null)
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
@@ -347,6 +437,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 showCurrency: !_isCard,
                 label: _isCard ? 'Total de la compra' : 'Monto',
                 onCurrencyChanged: (value) => setState(() => _currency = value),
+                onChanged: (_) => setState(() {}),
               ),
               if (_isCard) ...[
                 const SizedBox(height: 14),
@@ -529,11 +620,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                           ),
                         )
                       : Text(
-                          _isCard
-                              ? 'Guardar compra'
-                              : (_isIncome
-                                    ? 'Guardar ingreso'
-                                    : 'Guardar gasto'),
+                          _isEditingExpense
+                              ? 'Guardar cambios'
+                              : (_isCard
+                                  ? 'Guardar compra'
+                                  : (_isIncome
+                                        ? 'Guardar ingreso'
+                                        : 'Guardar gasto')),
                         ),
                 ),
               ),
@@ -550,6 +643,7 @@ class _AmountField extends StatelessWidget {
     required this.controller,
     required this.currency,
     required this.onCurrencyChanged,
+    this.onChanged,
     this.showCurrency = true,
     this.label = 'Monto',
   });
@@ -557,6 +651,7 @@ class _AmountField extends StatelessWidget {
   final TextEditingController controller;
   final String currency;
   final ValueChanged<String> onCurrencyChanged;
+  final ValueChanged<String>? onChanged;
   final bool showCurrency;
   final String label;
 
@@ -611,6 +706,8 @@ class _AmountField extends StatelessWidget {
           TextField(
             controller: controller,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [ThousandsSeparatorInputFormatter()],
+            onChanged: onChanged,
             style: const TextStyle(
               fontSize: 32,
               fontWeight: FontWeight.w800,

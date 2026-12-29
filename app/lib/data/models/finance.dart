@@ -64,6 +64,9 @@ class Expense {
     this.paidBy,
     this.paymentMethodId,
     this.source = 'manual',
+    this.cardStatementId,
+    this.debtInstallmentId,
+    this.savingsMovementId,
     this.isPending = false,
   });
 
@@ -77,6 +80,9 @@ class Expense {
   final String? paidBy;
   final String? paymentMethodId;
   final String source;
+  final String? cardStatementId;
+  final String? debtInstallmentId;
+  final String? savingsMovementId;
   final bool isPending;
 
   bool get isArs => currency == 'ARS';
@@ -96,6 +102,9 @@ class Expense {
       paidBy: map['paid_by'] as String?,
       paymentMethodId: map['payment_method_id'] as String?,
       source: (map['source'] as String?) ?? 'manual',
+      cardStatementId: map['card_statement_id'] as String?,
+      debtInstallmentId: map['debt_installment_id'] as String?,
+      savingsMovementId: map['savings_movement_id'] as String?,
       isPending: (map['is_pending'] as bool?) ?? false,
     );
   }

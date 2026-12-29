@@ -49,15 +49,22 @@ class CardActions {
     final summary = snapshot.summaryFor(month);
     final categories = await _ref.read(categoriesProvider.future);
     final category = categories.where(
-      (item) => item.kind == 'expense' && item.name == 'Tarjeta',
+      (item) =>
+          item.kind == 'expense' &&
+          item.name.trim().toLowerCase() == 'tarjeta',
     );
+    final categoryId = category.isNotEmpty
+        ? category.first.id
+        : await _ref
+            .read(financeRepositoryProvider)
+            .addCategory(kind: 'expense', name: 'Tarjeta');
     if (category.isEmpty) {
-      throw StateError('No existe la categoría Tarjeta');
+      _ref.invalidate(categoriesProvider);
     }
 
     await _repo.payStatement(
       summary: summary,
-      categoryId: category.first.id,
+      categoryId: categoryId,
     );
     _ref.invalidate(cardSnapshotProvider);
     _ref.invalidate(monthDataProvider);

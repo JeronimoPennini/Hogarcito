@@ -678,7 +678,7 @@ class _RecentMovements extends StatelessWidget {
             Formats.date(expense.shownDate),
             month.categoryOf(expense.categoryId)?.name ?? 'Sin categoría',
           ].join(' · '),
-          value: Formats.ars(expense.amount),
+          value: Formats.money(expense.amount, expense.currency),
           date: expense.shownDate,
           icon: categoryIcon(month.categoryOf(expense.categoryId)?.icon),
           color:

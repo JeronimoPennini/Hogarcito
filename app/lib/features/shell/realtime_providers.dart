@@ -32,6 +32,7 @@ final realtimeSyncProvider = Provider<void>((ref) {
 
   void refreshSavings(PostgresChangePayload _) {
     ref.invalidate(savingsSnapshotProvider);
+    ref.invalidate(monthDataProvider);
   }
 
   void refreshDebts(PostgresChangePayload _) {

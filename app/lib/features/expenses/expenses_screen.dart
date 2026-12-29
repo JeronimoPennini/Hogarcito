@@ -203,7 +203,7 @@ class _DismissibleExpense extends ConsumerWidget {
         child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
       ),
       confirmDismiss: (_) async {
-        return await showDialog<bool>(
+        final confirmed = await showDialog<bool>(
               context: context,
               builder: (dialogContext) => AlertDialog(
                 title: const Text('¿Eliminar este gasto?'),
@@ -223,19 +223,35 @@ class _DismissibleExpense extends ConsumerWidget {
               ),
             ) ??
             false;
+        if (!confirmed || !context.mounted) return false;
+
+        final messenger = ScaffoldMessenger.of(context);
+        try {
+          await ref.read(movementActionsProvider).deleteExpense(expense.id);
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Gasto eliminado')),
+          );
+          return true;
+        } catch (_) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('No se pudo eliminar el gasto. Probá de nuevo.'),
+            ),
+          );
+          return false;
+        }
       },
-      onDismissed: (_) {
-        ref.read(movementActionsProvider).deleteExpense(expense.id);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Gasto eliminado')));
-      },
-      child: MovementTile(
-        icon: categoryIcon(category?.icon),
-        color: categoryColor(category?.color) ?? AppColors.verdigris,
-        title: category?.name ?? 'Sin categoría',
-        subtitle: subtitle,
-        value: Formats.ars(expense.amount),
-        pending: expense.isPending,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showEditExpenseSheet(context, expense),
+        child: MovementTile(
+          icon: categoryIcon(category?.icon),
+          color: categoryColor(category?.color) ?? AppColors.verdigris,
+          title: category?.name ?? 'Sin categoría',
+          subtitle: subtitle,
+          value: Formats.money(expense.amount, expense.currency),
+          pending: expense.isPending,
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/format/amount_input_formatter.dart';
 import '../../core/format/formats.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/category_icon.dart';
@@ -228,6 +229,17 @@ class _SavingsAddSheetState extends ConsumerState<SavingsAddSheet> {
                   hintText: 'Ej.: guardados en el frasco',
                 ),
               ),
+              if (_direction == 'in') ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Se suma a tus ahorros y se registra como gasto del mes en Ahorros.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.4,
+                    color: AppColors.ink.withValues(alpha: 0.55),
+                  ),
+                ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -328,6 +340,7 @@ class _AmountField extends StatelessWidget {
           TextField(
             controller: controller,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [ThousandsSeparatorInputFormatter()],
             style: const TextStyle(
               fontSize: 32,
               fontWeight: FontWeight.w800,

@@ -4,6 +4,10 @@ import '../../core/format/formats.dart';
 import '../../data/models/finance.dart';
 import '../../data/repositories/finance_repository.dart';
 import '../auth/auth_providers.dart';
+import '../card/card_providers.dart';
+import '../debts/debts_providers.dart';
+import '../projection/projection_providers.dart';
+import '../savings/savings_providers.dart';
 
 final financeRepositoryProvider = Provider<FinanceRepository>((ref) {
   return FinanceRepository(ref.watch(supabaseProvider));
@@ -92,9 +96,33 @@ class MovementActions {
     _refresh();
   }
 
+  Future<void> updateExpense({
+    required String id,
+    required String categoryId,
+    required double amount,
+    required String currency,
+    DateTime? occurredOn,
+    String? detail,
+    String? paidBy,
+  }) async {
+    await _repo.updateExpense(
+      id: id,
+      categoryId: categoryId,
+      amount: amount,
+      currency: currency,
+      occurredOn: occurredOn,
+      detail: detail,
+      paidBy: paidBy,
+    );
+    _refresh();
+  }
+
   Future<void> deleteExpense(String id) async {
     await _repo.deleteExpense(id);
     _refresh();
+    _ref.invalidate(savingsSnapshotProvider);
+    _ref.invalidate(cardSnapshotProvider);
+    _ref.invalidate(debtsSnapshotProvider);
   }
 
   Future<void> deleteIncome(String id) async {
@@ -104,6 +132,7 @@ class MovementActions {
 
   void _refresh() {
     _ref.invalidate(monthDataProvider);
+    _ref.invalidate(projectionProvider);
   }
 }
 

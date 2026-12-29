@@ -39,7 +39,7 @@ class SavingsRepository {
     );
   }
 
-  Future<void> addMovement({
+  Future<String> addMovement({
     required DateTime period,
     required String currency,
     required String instrumentCategoryId,
@@ -48,29 +48,38 @@ class SavingsRepository {
     DateTime? occurredOn,
     String? contributorId,
     String? notes,
-  }) {
-    return _client.from('savings_movements').insert({
-      'period_month': '${Formats.periodKey(period)}-01',
-      'occurred_on': occurredOn?.toIso8601String().substring(0, 10),
-      'currency': currency,
-      'instrument_category_id': instrumentCategoryId,
-      'amount': amount,
-      'direction': direction,
-      'contributor_id': contributorId,
-      'notes': _blankToNull(notes),
-      'created_by': currentUserId,
-      'updated_by': currentUserId,
-    });
-  }
-
-  Future<void> deleteMovement(String id) {
-    return _client
+  }) async {
+    final inserted = await _client
         .from('savings_movements')
-        .update({
-          'deleted_at': DateTime.now().toUtc().toIso8601String(),
+        .insert({
+          'period_month': '${Formats.periodKey(period)}-01',
+          'occurred_on': occurredOn?.toIso8601String().substring(0, 10),
+          'currency': currency,
+          'instrument_category_id': instrumentCategoryId,
+          'amount': amount,
+          'direction': direction,
+          'contributor_id': contributorId,
+          'notes': _blankToNull(notes),
+          'created_by': currentUserId,
           'updated_by': currentUserId,
         })
+        .select('id')
+        .single();
+    return inserted['id'] as String;
+  }
+
+  Future<void> deleteMovement(String id) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _client
+        .from('savings_movements')
+        .update({'deleted_at': now, 'updated_by': currentUserId})
         .eq('id', id);
+
+    await _client
+        .from('expenses')
+        .update({'deleted_at': now, 'updated_by': currentUserId})
+        .eq('savings_movement_id', id)
+        .filter('deleted_at', 'is', null);
   }
 
   /// Guarda la cotización del mes. Con `rate` nulo la borra.

@@ -13,7 +13,8 @@ class FinanceRepository {
 
   static const _expenseColumns =
       'id, period_month, occurred_on, category_id, detail, amount, currency, '
-      'paid_by, payment_method_id, source, is_pending';
+      'paid_by, payment_method_id, source, card_statement_id, '
+      'debt_installment_id, savings_movement_id, is_pending';
 
   static const _incomeColumns =
       'id, period_month, occurred_on, category_id, detail, amount, currency, '
@@ -136,6 +137,8 @@ class FinanceRepository {
     String? detail,
     String? paidBy,
     String? paymentMethodId,
+    String source = 'manual',
+    String? savingsMovementId,
   }) {
     return _client.from('expenses').insert({
       'period_month': '${Formats.periodKey(period)}-01',
@@ -146,10 +149,34 @@ class FinanceRepository {
       'detail': _blankToNull(detail),
       'paid_by': paidBy,
       'payment_method_id': paymentMethodId,
-      'source': 'manual',
+      'source': source,
+      'savings_movement_id': ?savingsMovementId,
       'created_by': currentUserId,
       'updated_by': currentUserId,
     });
+  }
+
+  Future<void> updateExpense({
+    required String id,
+    required String categoryId,
+    required double amount,
+    required String currency,
+    DateTime? occurredOn,
+    String? detail,
+    String? paidBy,
+  }) {
+    return _client
+        .from('expenses')
+        .update({
+          'category_id': categoryId,
+          'amount': amount,
+          'currency': currency,
+          'occurred_on': occurredOn?.toIso8601String().substring(0, 10),
+          'detail': _blankToNull(detail),
+          'paid_by': paidBy,
+          'updated_by': currentUserId,
+        })
+        .eq('id', id);
   }
 
   Future<void> saveIncome({
@@ -189,14 +216,25 @@ class FinanceRepository {
     });
   }
 
-  Future<void> deleteExpense(String id) {
-    return _client
+  Future<void> deleteExpense(String id) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final row = await _client
         .from('expenses')
         .update({
-          'deleted_at': DateTime.now().toUtc().toIso8601String(),
+          'deleted_at': now,
           'updated_by': currentUserId,
         })
-        .eq('id', id);
+        .eq('id', id)
+        .select('savings_movement_id')
+        .maybeSingle();
+
+    final savingsId = row?['savings_movement_id'] as String?;
+    if (savingsId != null) {
+      await _client
+          .from('savings_movements')
+          .update({'deleted_at': now, 'updated_by': currentUserId})
+          .eq('id', savingsId);
+    }
   }
 
   Future<void> deleteIncome(String id) {

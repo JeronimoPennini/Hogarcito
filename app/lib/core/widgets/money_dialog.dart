@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../format/amount_input_formatter.dart';
+import '../format/formats.dart';
 import '../theme/app_colors.dart';
 
 /// Resultado del diálogo de monto: `cleared` borra el valor guardado,
@@ -56,15 +58,11 @@ class _MoneyDialog extends StatefulWidget {
 
 class _MoneyDialogState extends State<_MoneyDialog> {
   late final TextEditingController _controller = TextEditingController(
-    text: widget.initial == null ? '' : plainAmount(widget.initial!),
+    text: widget.initial == null
+        ? ''
+        : Formats.formatEditableAmount(widget.initial!),
   );
   String? _error;
-
-  /// Número sin separadores de miles ni símbolo, para editar cómodo.
-  static String plainAmount(double value) {
-    final decimals = value == value.roundToDouble() ? 0 : 2;
-    return value.toStringAsFixed(decimals).replaceAll('.', ',');
-  }
 
   @override
   void dispose() {
@@ -120,6 +118,7 @@ class _MoneyDialogState extends State<_MoneyDialog> {
             keyboardType: const TextInputType.numberWithOptions(
               decimal: true,
             ),
+            inputFormatters: const [ThousandsSeparatorInputFormatter()],
             decoration: InputDecoration(
               labelText: widget.label,
               errorText: _error,
